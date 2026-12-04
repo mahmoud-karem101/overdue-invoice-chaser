@@ -1,0 +1,42 @@
+# Overdue Invoice Chaser — dedicated Postgres ledger for the n8n workflow.
+#
+# It joins the existing n8n compose network (n8n_default) so the running n8n
+# container can reach it at host "chaser-db", without touching the n8n stack.
+#
+#   docker compose up -d
+#   docker compose logs -f chaser-db
+#
+name: overdue-invoice-chaser
+
+services:
+  chaser-db:
+    image: postgres:16-alpine
+    container_name: chaser-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-chaser}
+      POSTGRES_USER: ${POSTGRES_USER:-chaser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TZ: ${TZ:-Europe/Dublin}
+      PGTZ: ${TZ:-Europe/Dublin}
+    volumes:
+      - chaser_pgdata:/var/lib/postgresql/data
+      # Only *.sql files at the top level run on first boot. db/seed/ is ignored.
+      - ./db:/docker-entrypoint-initdb.d:ro
+      - ./db/seed:/seed:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - n8n
+
+volumes:
+  chaser_pgdata:
+
+networks:
+  n8n:
+    name: n8n_default
+    external: true
